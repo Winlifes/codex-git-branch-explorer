@@ -6,8 +6,6 @@ Browse Git branches, commit history and file diffs in the Codex right panel. Man
 
 [Download](https://github.com/Winlifes/codex-git-branch-explorer/releases/latest) · [Report an issue](https://github.com/Winlifes/codex-git-branch-explorer/issues) · [MIT License](LICENSE)
 
-![English UI: branch folders, current branch and commit history](docs/screenshots/branch-folders-en.jpg)
-
 *The v0.5.0 workbench captures use the disposable Unity demo repository `orbit-studio` in a local MCP development host. Older captures remain below for reference. The panel follows the Codex language automatically.*
 
 ![Dark workbench: branch tree, commit graph and file details](docs/screenshots/workbench-log-dark.jpg)
