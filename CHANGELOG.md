@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.3 — 2026-12-17
+
+- Find repositories on Windows when Codex uses an extended-length path and Git reports the same directory as a regular drive path. Thanks to @sevenboom for #5.
+- Enter a parent folder in the repository picker to search up to two levels below it. Both **Check again** and **Refresh** use that folder while the picker is open.
+- Keep other candidates visible when one disappears during discovery. Refreshing an open repository no longer risks switching the operation target to a nested repository.
+
 ## 0.8.2 — 2026-11-22
 
 - Find Git repositories beneath the current workspace folder and offer a picker when multiple repositories are found. Reopen the picker with the folder button to switch repositories.

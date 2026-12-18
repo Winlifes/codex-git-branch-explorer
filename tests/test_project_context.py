@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from mcp_server import Server
 from git_explorer import GitError
 from project_context import ProjectContext
+from github_setup import project_path
 
 
 class ProjectContextTests(unittest.TestCase):
@@ -157,6 +158,24 @@ class ProjectContextTests(unittest.TestCase):
         self.assertEqual([item["path"] for item in result["repositories"]], [str(self.repo_a), str(self.repo_b)])
         with patch.object(Path, "home", return_value=self.root):
             self.assertEqual(self.call("workspace")["repositories"], [])
+            with self.assertRaises(GitError):
+                project_path("\\\\?\\" + str(self.root))
+
+    def test_disappearing_candidate_does_not_hide_siblings_or_auto_select(self):
+        candidates = []
+
+        def compare(left, right):
+            if right in (self.repo_a, self.repo_b):
+                candidates.append(right)
+                if len(candidates) == 1:
+                    raise FileNotFoundError()
+            return left == right
+
+        with patch("repository_discovery.same_directory", side_effect=compare):
+            result = self.call("task", repo=str(self.root))
+        self.assertEqual(result["context"]["repository_status"], "partial")
+        self.assertEqual(len(candidates), 2)
+        self.assertEqual([repo["path"] for repo in result["repositories"]], [str(candidates[1])])
 
     def test_manual_workspace_uses_the_same_picker_as_the_task(self):
         self.task("workspace", self.root)
@@ -164,6 +183,11 @@ class ProjectContextTests(unittest.TestCase):
         self.assertEqual(len(expected), 2)
         manual = self.call("other-task", "git_query", action="branches", repo=str(self.root))
         self.assertEqual(manual["repositories"], expected)
+        self.assertEqual(manual["context"]["manual_path"], str(self.root))
+        self.assertNotIn("manual_path", self.call("workspace")["context"])
+        empty = self.call("other-task", repo=str(self.empty))
+        self.assertEqual(empty["context"]["manual_path"], str(self.empty))
+        self.assertEqual(empty["context"]["repository_status"], "not_found")
         self.assertEqual(self.call("other-task", repo=str(self.root))["repositories"], expected)
         with patch.dict(os.environ, HOME=str(self.root.parent), USERPROFILE=str(self.root.parent)):
             self.assertEqual(self.call("other-task", repo="~/" + self.root.name)["repositories"], expected)

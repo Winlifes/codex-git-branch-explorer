@@ -46,7 +46,7 @@
   <div id="operation-result" class="operation-result" role="status" hidden></div>
   <form id="repo-picker" class="repo-picker" hidden>
     <h2 id="repo-picker-title">打开 Git 仓库</h2>
-    <p id="repo-picker-message">输入本地仓库的完整路径，查看分支和提交记录。</p>
+    <p id="repo-picker-message">输入 Git 仓库或其父目录的完整路径。</p>
     <div id="github-start" class="github-start" hidden>
       <div><strong>开始管理此项目</strong><p>初始化本地 Git，创建 GitHub 仓库，并选择是否首次上传。</p></div>
       <button id="create-github" class="button primary" type="button" data-icon="plus">创建 GitHub 仓库</button>
@@ -56,7 +56,7 @@
     <button id="recheck-context" class="button primary" type="button" hidden>重新检查</button>
     <div id="repo-candidates" class="repo-candidates" hidden></div>
     <p id="repo-manual-divider" class="manual-divider" hidden>也可以手动打开仓库</p>
-    <label for="repo-input">仓库目录</label>
+    <label for="repo-input">仓库或父目录</label>
     <input id="repo-input" type="text" placeholder="/path/to/project" autocomplete="off" spellcheck="false" required>
     <button id="open-repo" class="button primary" type="button">打开仓库</button>
     <button id="cancel-repo" class="text-button" type="button" hidden>取消</button>

@@ -23,7 +23,8 @@ function application() {
     createElement:element, documentElement:element(), body:element(), addEventListener() {},
     dispatchEvent:event => harness.events.push(event.type)};
   const i18n = {locale:"en-US", t:(text, values = {}) => text.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? ""),
-    text:(node, value) => {node.textContent = typeof value === "function" ? value() : value;}, attr() {}};
+    text:(node, value) => {node.textContent = typeof value === "function" ? value() : value;}, attr() {},
+    error:value => new Error(value())};
   const ui = {sync:source => {get(source === get("history-scope") ? "history-scope-trigger" : "theme-trigger").textContent = source.value;}};
   const context = vm.createContext({document, console, harness, GitI18n:i18n, GitUI:ui, GitHistoryScope:Scope,
     GitBranchTree:Branches, Map, Set, Date, Intl, AbortController, URLSearchParams,
@@ -62,6 +63,44 @@ function page(head, master, commits = [{sha:head}], next = 1) {
     tags:[{ref:"refs/tags/release", name:"release", sha:master, tag:true}]}};
 }
 const plain = value => JSON.parse(JSON.stringify(value));
+
+test("recheck and toolbar refresh stay in the manual parent without changing the current repository", async () => {
+  const app = application();
+  app.run("nativeHost.query = api");
+  const choices = {needs_repository:true, context:{manual_path:"/chosen", paths:["/chosen"], repository_status:"multiple"},
+    repositories:[{name:"A", path:"/chosen/A"}, {name:"B", path:"/chosen/B"}]};
+  app.harness.responses.push(choices, choices, choices);
+  await app.run('openRepository("/chosen")');
+  assert.equal(app.get("repo-context-checks").hidden, true);
+  assert.equal(app.get("repo-input").value, "/chosen");
+  await app.run('$("recheck-context").listeners.click[0]()');
+  await app.run('$("refresh").listeners.click[0]()');
+  assert.deepEqual(plain(app.harness.calls), Array(3).fill({route:"branches", params:{repo:"/chosen"}}));
+  assert.equal(app.get("repo-candidates").children.length, 2);
+  app.fire("cancel-repo", "click");
+  assert.equal(app.run("selectedRepository"), "repo");
+});
+
+test("automatic discovery still rechecks the current task without a repository argument", async () => {
+  const app = application();
+  app.run("nativeHost.query = api");
+  const choices = {needs_repository:true, context:{paths:["/task"], repository_status:"not_found"}, repositories:[]};
+  app.harness.responses.push(choices, choices);
+  await app.run('$("recheck-context").listeners.click[0]()');
+  await app.run('$("refresh").listeners.click[0]()');
+  assert.deepEqual(plain(app.harness.calls), Array(2).fill({route:"branches", params:{}}));
+  assert.equal(app.get("repo-context-checks").hidden, false);
+});
+
+test("ordinary refresh cannot switch the operation target to a newly discovered child", async () => {
+  const app = application();
+  app.harness.responses.push({repository:{path:"repo/child"}, branches:[]});
+  await app.run("refresh()");
+  assert.equal(app.run("selectedRepository"), "repo");
+  assert.equal(app.run("state.repository.path"), "repo");
+  assert.equal(app.get("error").hidden, false);
+  assert.match(app.get("error").textContent, /重新选择仓库/);
+});
 
 test("clear search keeps selected scope and allows a subsequent switch to all branches", () => {
   const app = application();

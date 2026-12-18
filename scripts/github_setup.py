@@ -25,6 +25,7 @@ from types import SimpleNamespace
 from git_explorer import GitError, decode
 from git_operations import run, safe_output, branch_name
 from i18n import ui
+from repository_discovery import same_directory
 
 BASE_IGNORE = """# GitHub project: local files
 .DS_Store
@@ -67,7 +68,7 @@ def project_path(value):
     if not isinstance(value, str) or "\0" in value or len(value) > 8192 or not Path(value).expanduser().is_absolute():
         raise GitError(ui("请输入项目的绝对路径。"))
     path = Path(value).expanduser().resolve()
-    if not path.is_dir() or path.parent == path or path == Path.home().resolve():
+    if not path.is_dir() or path.parent == path or same_directory(path, Path.home().resolve()):
         raise GitError(ui("请选择具体的项目目录，不能使用主目录或磁盘根目录。"))
     # Refuse existing repositories, worktrees, bare repos and subdirectories of
     # any repository. Never turn an existing repository into a second project.

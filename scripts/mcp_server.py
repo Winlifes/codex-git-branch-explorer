@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 URI = "ui://git-branch-explorer/v0.5/panel.html"
 PREVIOUS_URI = "ui://git-branch-explorer/v0.5.1/panel.html"
 MIME = "text/html;profile=mcp-app"
-VERSION = "0.8.2"
+VERSION = "0.8.3"
 ANNOTATIONS = {"readOnlyHint": True, "destructiveHint": False,
                "idempotentHint": True, "openWorldHint": False}
 REPO_PROPERTY = {"type": "string", "description": ui("本地 Git 仓库的绝对路径；省略时自动读取当前 Codex 任务的项目目录。")}
@@ -213,6 +213,8 @@ class Server:
                 repository_status = ("partial" if limited else "multiple" if repositories else "pending" if not paths else
                                      "unavailable" if failed else "not_found")
                 reason = (ui("未能检查整个工作区。请选择已找到的仓库，或手动输入仓库路径。") if limited else
+                          ui("从下方列表选择要查看的仓库。") if explicit_path and repositories else
+                          ui("在所选目录中未找到 Git 仓库。请检查路径或直接输入仓库目录。") if explicit_path else
                           ui("当前项目包含多个 Git 仓库，请选择要查看的仓库。") if repositories else
                           ui("暂时无法检查当前项目的 Git 仓库，请查看下方原因后重试。") if failed else
                           ui("当前项目目录不是 Git 仓库。请选择已有仓库，或在项目中初始化 Git 后重新检查。") if paths else
@@ -227,6 +229,8 @@ class Server:
                         "repositories": [{"path": path, "name": Path(path).name}
                                          for path in sorted(repositories, key=lambda path: (path.casefold(), path))]}
                 if picking:
+                    if explicit_path:
+                        data["context"]["manual_path"] = explicit_path
                     return packed(data)
                 raise GitError(reason)
         action = "branches" if name == "git_panel" else args.get("action")

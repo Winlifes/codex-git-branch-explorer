@@ -13,7 +13,7 @@ MAX_REPOSITORIES = 64
 DISCOVERY_SECONDS = 10
 
 
-def _same_directory(left, right):
+def same_directory(left, right):
     # Codex can prefix Windows paths with \\?\ while Git returns a drive path.
     return left == right or (os.name == "nt" and left.samefile(right))
 
@@ -36,7 +36,7 @@ def discover(paths, *, scan_workspace):
                 if scan_workspace:
                     try:
                         directory = Path(path).expanduser().resolve()
-                        if directory != directory.parent and not _same_directory(directory, home):
+                        if directory != directory.parent and not same_directory(directory, home):
                             folders.append((directory, 0))
                     except OSError as error:
                         return repositories, failure or error, True
@@ -74,17 +74,21 @@ def discover(paths, *, scan_workspace):
                             return repositories, failure, True
                         try:
                             repo = Repository(path, deadline=deadline)
+                            # Git may report an enclosing repository. A candidate
+                            # must be the worktree or bare root we actually visited.
+                            if same_directory(Path(repo.path), path):
+                                repositories[repo.path] = repo
                         except GitError as error:
                             if error.kind == "query_timeout":
                                 return repositories, failure or error, True
                             if error.kind != "not_repository":
                                 failure = failure or error
                                 incomplete = True
-                        else:
-                            # A candidate must be the worktree/bare root, not an
-                            # enclosing repo or a directory outside the workspace.
-                            if _same_directory(Path(repo.path), path):
-                                repositories[repo.path] = repo
+                        except OSError as error:
+                            # A candidate can disappear during samefile(). Keep
+                            # checking its siblings, but don't auto-select one.
+                            failure = failure or error
+                            incomplete = True
                     elif depth + 1 < MAX_DEPTH:
                         folders.append((path, depth + 1))
         except OSError as error:

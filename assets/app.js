@@ -230,14 +230,23 @@ async function refresh(initialData = null, {resolveWorkspace = false} = {}) {
   $("refresh").disabled = true;
   clearError();
   try {
-    const data = initialData || await (resolveWorkspace ? nativeHost.query("branches", {}) : api("branches"));
+    const manualPath = repositoryChoices?.context?.manual_path;
+    const data = initialData || await (resolveWorkspace
+      ? nativeHost.query("branches", manualPath ? {repo: manualPath} : {})
+      : api("branches"));
     if (version !== state.branchesVersion) return;
+    // A former worktree may now be a parent folder. Refresh must never
+    // silently redirect the user's operation target to a child repository.
+    if (!initialData && !resolveWorkspace && selectedRepository && data.repository?.path !== selectedRepository) {
+      throw GitI18n.error(() => GitI18n.t("仓库位置已变化，请重新选择仓库。"));
+    }
     if (data.needs_repository) {
       repositoryChoices = data;
       showRepositoryPicker(data);
       return;
     }
-    if (resolveWorkspace) repositoryChoices = null;
+    if (resolveWorkspace || (initialData && manualPath &&
+        !repositoryChoices.repositories.some(repo => repo.path === data.repository.path))) repositoryChoices = null;
     const changedRepository = selectedRepository !== data.repository.path;
     if (changedRepository) {
       for (const controller of controllers.values()) controller.abort();
@@ -639,7 +648,7 @@ $("clear-filters").addEventListener("click", () => {
   $("commit-search").value = ""; $("author-search").value = ""; $("first-parent").checked = false;
   state.filters = {query: "", author: "", first_parent: false}; loadHistory();
 });
-$("refresh").addEventListener("click", () => refresh());
+$("refresh").addEventListener("click", () => $("repo-picker").hidden ? refresh() : recheckRepositories());
 $("load-more").addEventListener("click", () => loadHistory(true));
 $("close-detail").addEventListener("click", () => {
   const sha = state.detail?.sha; closeDetail();
@@ -677,6 +686,12 @@ function renderRepositoryContext(context) {
   $("open-repo").classList.toggle("primary", !context);
   if (!context) {
     GitI18n.text($("repo-picker-title"), () => GitI18n.t("打开 Git 仓库"));
+    return;
+  }
+  if (context.manual_path) {
+    checks.hidden = true;
+    GitI18n.text($("repo-picker-title"), () => GitI18n.t("选择仓库"));
+    paths.append(el("span", "", () => GitI18n.t("检查目录")), el("code", "", () => context.manual_path));
     return;
   }
   const message = context.message_status, repository = context.repository_status;
@@ -720,7 +735,7 @@ function focusRepositoryPicker() {
 }
 function showRepositoryPicker(data = repositoryChoices) {
   renderRepositoryContext(data?.context);
-  GitI18n.text($("repo-picker-message"), () => data?.reason || GitI18n.t("输入本地仓库的完整路径，查看分支和提交记录。"));
+  GitI18n.text($("repo-picker-message"), () => data?.reason || GitI18n.t("输入 Git 仓库或其父目录的完整路径。"));
   const candidates = $("repo-candidates");
   candidates.replaceChildren();
   for (const repo of data?.repositories || []) {
@@ -736,6 +751,7 @@ function showRepositoryPicker(data = repositoryChoices) {
     GitI18n.text($("repo-name"), () => GitI18n.t("选择仓库"));
     $("repo-input").value = data?.suggested_path || "";
   }
+  if (data?.context?.manual_path) $("repo-input").value = data.context.manual_path;
   closeBranches();
   document.body.classList.add("picking-repository");
   $("repo-picker").hidden = false;
@@ -747,14 +763,15 @@ function repositoryPickerBusy(busy) {
   for (const id of ["open-repo", "choose-repo", "recheck-context", "cancel-repo"]) $(id).disabled = busy;
   for (const button of $("repo-candidates").children) button.disabled = busy;
 }
-$("recheck-context").addEventListener("click", async () => {
+async function recheckRepositories() {
   repositoryPickerBusy(true);
   try { await refresh(null, {resolveWorkspace: true}); }
   finally {
     repositoryPickerBusy(false);
     if ($("repo-picker").hidden) $("choose-repo").focus(); else focusRepositoryPicker();
   }
-});
+}
+$("recheck-context").addEventListener("click", recheckRepositories);
 $("choose-repo").addEventListener("click", () => showRepositoryPicker());
 $("cancel-repo").addEventListener("click", () => {
   $("repo-picker").hidden = true;
