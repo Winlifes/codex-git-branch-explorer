@@ -1,4 +1,5 @@
 """Regression tests for a shared MCP process opened from different Codex tasks."""
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -43,9 +44,11 @@ class ProjectContextTests(unittest.TestCase):
             "-c", "core.hooksPath=" + str(self.root / "no-hooks"), *args], env=self.env, stderr=subprocess.PIPE)
 
     def task(self, identifier, cwd, has_user_event=1):
-        with sqlite3.connect(self.home / "state_5.sqlite") as connection:
+        # The connection context commits but leaves the file locked on Windows.
+        with closing(sqlite3.connect(self.home / "state_5.sqlite")) as connection:
             connection.execute("CREATE TABLE IF NOT EXISTS threads (id TEXT PRIMARY KEY, cwd TEXT, has_user_event INTEGER)")
             connection.execute("INSERT OR REPLACE INTO threads VALUES (?, ?, ?)", (identifier, str(cwd), has_user_event))
+            connection.commit()
 
     def desktop(self, assignments):
         state = {"thread-project-assignments": assignments,
@@ -147,6 +150,34 @@ class ProjectContextTests(unittest.TestCase):
         rechecked = self.call("workspace", "git_query", action="branches")
         self.assertEqual(rechecked["repositories"], result["repositories"])
 
+    @unittest.skipUnless(os.name == "nt", "Windows extended paths")
+    def test_extended_workspace_path_matches_git_roots_and_excludes_home(self):
+        self.task("workspace", "\\\\?\\" + str(self.root))
+        result = self.call("workspace")
+        self.assertEqual([item["path"] for item in result["repositories"]], [str(self.repo_a), str(self.repo_b)])
+        with patch.object(Path, "home", return_value=self.root):
+            self.assertEqual(self.call("workspace")["repositories"], [])
+
+    def test_manual_workspace_uses_the_same_picker_as_the_task(self):
+        self.task("workspace", self.root)
+        expected = self.call("workspace")["repositories"]
+        self.assertEqual(len(expected), 2)
+        manual = self.call("other-task", "git_query", action="branches", repo=str(self.root))
+        self.assertEqual(manual["repositories"], expected)
+        self.assertEqual(self.call("other-task", repo=str(self.root))["repositories"], expected)
+        with patch.dict(os.environ, HOME=str(self.root.parent), USERPROFILE=str(self.root.parent)):
+            self.assertEqual(self.call("other-task", repo="~/" + self.root.name)["repositories"], expected)
+
+    def test_explicit_parent_cannot_redirect_queries_or_writes_to_its_only_child(self):
+        self.repo_a.rename(self.empty / "child")
+        self.assertEqual(self.call("task", repo=str(self.empty))["repository"]["name"], "child")
+        with patch("mcp_server.discover") as discovery:
+            for name, action in (("git_query", "status"), ("git_prepare", "commit"), ("git_apply", None)):
+                args = {"action": action} if action else {"token": "invalid"}
+                with self.subTest(tool=name), self.assertRaises(GitError):
+                    self.server.call(name, dict(args, repo=str(self.empty)))
+            discovery.assert_not_called()
+
     def test_nested_worktree_is_discovered_but_other_tasks_keep_their_own_checkout(self):
         group = self.empty / "group"
         group.mkdir()
@@ -227,9 +258,10 @@ class ProjectContextTests(unittest.TestCase):
         self.assertIn("不存在", result["context"]["error"])
 
     def test_older_schema_without_message_flag_remains_usable(self):
-        with sqlite3.connect(self.home / "state_5.sqlite") as connection:
+        with closing(sqlite3.connect(self.home / "state_5.sqlite")) as connection:
             connection.execute("CREATE TABLE threads (id TEXT PRIMARY KEY, cwd TEXT)")
             connection.execute("INSERT INTO threads VALUES (?, ?)", ("older-task", str(self.empty)))
+            connection.commit()
         result = self.call("older-task")
         self.assertEqual(result["context"]["message_status"], "unknown")
         self.assertEqual(result["context"]["repository_status"], "not_found")

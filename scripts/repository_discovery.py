@@ -13,6 +13,11 @@ MAX_REPOSITORIES = 64
 DISCOVERY_SECONDS = 10
 
 
+def _same_directory(left, right):
+    # Codex can prefix Windows paths with \\?\ while Git returns a drive path.
+    return left == right or (os.name == "nt" and left.samefile(right))
+
+
 def discover(paths, *, scan_workspace):
     """Resolve direct paths first. Search beneath known non-Git workspace roots."""
     deadline = time.monotonic() + DISCOVERY_SECONDS
@@ -29,9 +34,12 @@ def discover(paths, *, scan_workspace):
         except GitError as error:
             if error.kind == "not_repository":
                 if scan_workspace:
-                    directory = Path(path).resolve()
-                    if directory != directory.parent and directory != home:
-                        folders.append((directory, 0))
+                    try:
+                        directory = Path(path).expanduser().resolve()
+                        if directory != directory.parent and not _same_directory(directory, home):
+                            folders.append((directory, 0))
+                    except OSError as error:
+                        return repositories, failure or error, True
                 continue
             failure = failure or error
             if error.kind in {"git_unavailable", "query_timeout"}:
@@ -75,7 +83,7 @@ def discover(paths, *, scan_workspace):
                         else:
                             # A candidate must be the worktree/bare root, not an
                             # enclosing repo or a directory outside the workspace.
-                            if Path(repo.path) == path:
+                            if _same_directory(Path(repo.path), path):
                                 repositories[repo.path] = repo
                     elif depth + 1 < MAX_DEPTH:
                         folders.append((path, depth + 1))

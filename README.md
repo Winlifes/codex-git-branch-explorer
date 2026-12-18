@@ -96,7 +96,7 @@ If the entry is missing after installation, let running tasks finish, quit and r
 
 The plugin uses the current task's project directory when available, including its worktree. A new task may not expose that directory before its first message. The panel then displays message/context checks: send a message, close and reopen the Git panel, or choose a repository manually. Once the project directory is available, the panel checks it for Git repositories and shows any specific error.
 
-If the workspace is a folder containing separate Git projects, the plugin checks up to two levels below it. A single repository opens automatically. When there are multiple candidates, choose one by name and path. Use the folder button in the toolbar to switch or check again. You can enter the full path of a repository outside the search range.
+If the workspace is a folder containing separate Git projects, the plugin checks up to two levels below it. A single repository opens automatically. When there are multiple candidates, choose one by name and path. Use the folder button in the toolbar to switch or check again. You can enter the full path of a repository or a parent folder to search it the same way.
 
 ### Language
 

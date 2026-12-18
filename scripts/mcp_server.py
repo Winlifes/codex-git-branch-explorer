@@ -189,15 +189,24 @@ class Server:
                 raise GitError(ui("仓库路径无效。"))
             if not Path(explicit_path).expanduser().is_absolute():
                 raise GitError(ui("请输入仓库的绝对路径。"))
+        # Only the picker accepts a workspace path. Writes still require a repository.
+        picking = name == "git_panel" or (name == "git_query" and args.get("action") == "branches")
+        if explicit_path and not picking:
             repo = Repository(explicit_path)
         else:
-            context = self.context.inspect(metadata)
-            paths = context["paths"]
+            if explicit_path:
+                paths = [explicit_path]
+                context = {"message_status": "unknown"}
+            else:
+                context = self.context.inspect(metadata)
+                paths = context["paths"]
             # CLI callers without task metadata retain the standalone cwd behavior.
             scan_workspace = paths is not None
             if paths is None:
                 paths = [self.cwd]
             repositories, failed, limited = discover(paths, scan_workspace=scan_workspace)
+            if explicit_path and failed and not repositories:
+                raise failed
             if len(repositories) == 1 and not limited:
                 repo = next(iter(repositories.values()))
             else:
@@ -217,7 +226,7 @@ class Server:
                         "suggested_path": paths[0] if len(paths) == 1 and Path(paths[0]).parent != Path(paths[0]) else "",
                         "repositories": [{"path": path, "name": Path(path).name}
                                          for path in sorted(repositories, key=lambda path: (path.casefold(), path))]}
-                if name == "git_panel" or args.get("action") == "branches":
+                if picking:
                     return packed(data)
                 raise GitError(reason)
         action = "branches" if name == "git_panel" else args.get("action")
